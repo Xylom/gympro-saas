@@ -35,41 +35,45 @@ export function CheckinPage() {
 
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+      <div>
+        <p className="text-xs font-medium text-slate-400">Recepción</p>
+        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Check-in / Control de Acceso</h1>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+          <div className="w-11 h-11 rounded-xl bg-[#ef233c] text-white flex items-center justify-center shadow-xs">
             <QrCode className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="text-lg font-extrabold text-slate-900">Control de Acceso / Check-in</h2>
-            <p className="text-xs text-slate-500">Escanea el código QR del socio o escribe su cédula / nombre y presiona Enter</p>
+            <h2 className="text-sm font-bold text-slate-900">Escáner QR o Cédula</h2>
+            <p className="text-xs text-slate-400">Escanea el carnet QR del socio o escribe su cédula / nombre y presiona Enter</p>
           </div>
         </div>
 
         <form onSubmit={validar} className="flex gap-2">
           <div className="relative flex-1">
-            <Search className="w-5 h-5 text-emerald-600 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-5 h-5 text-[#ef233c] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               ref={inputRef}
               value={codigo}
               onChange={(e) => setCodigo(e.target.value)}
               placeholder="Escanear QR (ej. GYM-1057781001) o digitar cédula..."
-              className="w-full pl-11 pr-4 py-3.5 border-2 border-emerald-500 rounded-2xl text-sm sm:text-base font-bold focus:outline-none focus:ring-4 focus:ring-emerald-100"
+              className="w-full pl-11 pr-4 py-3.5 border-2 border-[#ef233c]/60 focus:border-[#ef233c] rounded-xl text-sm sm:text-base font-bold focus:outline-none focus:ring-4 focus:ring-rose-100"
             />
           </div>
-          <button disabled={loading} type="submit" className="px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-extrabold text-sm cursor-pointer disabled:opacity-50">
+          <button disabled={loading} type="submit" className="px-6 py-3.5 bg-[#ef233c] hover:bg-[#d90429] text-white rounded-xl font-extrabold text-sm cursor-pointer disabled:opacity-50 shadow-xs">
             {loading ? '...' : 'VALIDAR'}
           </button>
         </form>
 
-        {/* Tarjeta Gigante Verde / Roja */}
         {result && (
-          <div className={`rounded-2xl p-6 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg transition-all ${result.permitido ? 'bg-gradient-to-r from-emerald-600 to-teal-600' : 'bg-gradient-to-r from-rose-600 to-red-600'}`}>
+          <div className={`rounded-2xl p-6 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md transition-all ${result.permitido ? 'bg-gradient-to-r from-[#22c55e] to-emerald-600' : 'bg-gradient-to-r from-[#ef233c] to-[#b5172d]'}`}>
             <div className="flex items-center gap-4 text-center sm:text-left flex-col sm:flex-row">
               {result.permitido ? <CheckCircle2 className="w-16 h-16 shrink-0" /> : <XCircle className="w-16 h-16 shrink-0" />}
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider opacity-90">
-                  {result.permitido ? '✅ ACCESO PERMITIDO' : '⛔ ACCESO DENEGADO'}
+                  {result.permitido ? 'ACCESO PERMITIDO' : 'ACCESO DENEGADO'}
                 </p>
                 <h3 className="text-2xl font-extrabold uppercase mt-0.5">{result.socio?.nombre || 'No encontrado'}</h3>
                 <p className="text-sm font-semibold mt-1">{result.motivo}</p>
@@ -84,22 +88,21 @@ export function CheckinPage() {
         )}
       </div>
 
-      {/* Últimos ingresos */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
-          <Clock className="w-4 h-4 text-emerald-600" />
-          <h3 className="font-extrabold text-sm text-slate-800">Últimos Ingresos Registrados</h3>
+      <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-xs">
+        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2">
+          <Clock className="w-4 h-4 text-[#ef233c]" />
+          <h3 className="font-bold text-sm text-slate-900">Últimos Ingresos Registrados</h3>
         </div>
         <div className="divide-y divide-slate-100">
           {historial.map((h) => (
-            <div key={h.id} className="px-4 py-3 flex items-center justify-between gap-2 text-xs">
+            <div key={h.id} className="px-5 py-3.5 flex items-center justify-between gap-2 text-xs hover:bg-slate-50/60">
               <div>
-                <p className="font-extrabold text-slate-900 uppercase">{h.socio_nombre}</p>
-                <p className="text-[11px] text-slate-500">CC {h.socio_documento} • {h.motivo}</p>
+                <p className="font-bold text-slate-900 uppercase">{h.socio_nombre}</p>
+                <p className="text-[11px] text-slate-400">CC {h.socio_documento} • {h.motivo}</p>
               </div>
               <div className="text-right shrink-0">
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${h.permitido ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
-                  {h.permitido ? 'PERMITIDO' : 'DENEGADO'}
+                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${h.permitido ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-[#ef233c]'}`}>
+                  {h.permitido ? 'Permitido' : 'Denegado'}
                 </span>
                 <p className="text-[10px] text-slate-400 mt-0.5">{new Date(h.fecha).toLocaleString('es-CO')}</p>
               </div>

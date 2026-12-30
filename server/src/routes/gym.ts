@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireTenant } from '../middleware/auth';
+import { ensureRutinasSeeded } from '../db/tenant';
 
 const router = Router();
 router.use(requireAuth, requireTenant);
@@ -304,26 +305,123 @@ router.post('/productos', async (req, res) => {
 
 router.post('/tienda/vender', async (req, res) => {
   const pool = req.tenantPool!;
-  const { producto_id, cantidad = 1, medio_pago = 'Efectivo' } = req.body || {};
-  const pRes = await pool.query('SELECT * FROM productos WHERE id = $1', [Number(producto_id)]);
-  if (!pRes.rowCount) return res.status(404).json({ error: 'Producto no encontrado' });
-  const p = pRes.rows[0];
-  const qty = Math.max(1, Number(cantidad));
-  const total = Number(p.precio) * qty;
+  const body = req.body || {};
+  const medio_pago = body.medio_pago || 'Efectivo';
+  const socio_id = body.socio_id ? Number(body.socio_id) : null;
+  const descuento = Math.max(0, Number(body.descuento || 0));
 
-  await pool.query('UPDATE productos SET stock = GREATEST(0, stock - $1) WHERE id = $2', [qty, p.id]);
+  // Soporte multi-ítem para el Carrito POS (y compatibilidad con venta simple)
+  const rawItems: Array<{ producto_id?: number; nombre?: string; precio?: number; cantidad?: number }> = Array.isArray(body.items)
+    ? body.items
+    : [{ producto_id: body.producto_id, nombre: body.nombre, precio: body.precio, cantidad: body.cantidad || 1 }];
+
+  if (!rawItems.length) return res.status(400).json({ error: 'El carrito está vacío.' });
+
+  let subtotal = 0;
+  const parts: string[] = [];
+
+  for (const it of rawItems) {
+    const qty = Math.max(1, Number(it.cantidad || 1));
+    if (it.producto_id) {
+      const pRes = await pool.query('SELECT * FROM productos WHERE id = $1', [Number(it.producto_id)]);
+      if (!pRes.rowCount) continue;
+      const p = pRes.rows[0];
+      subtotal += Number(p.precio) * qty;
+      parts.push(`${qty}x ${p.nombre}`);
+      await pool.query('UPDATE productos SET stock = GREATEST(0, stock - $1) WHERE id = $2', [qty, p.id]);
+    } else if (it.nombre && it.precio !== undefined) {
+      subtotal += Number(it.precio) * qty;
+      parts.push(`${qty}x ${String(it.nombre).trim()}`);
+    }
+  }
+
+  if (!parts.length) return res.status(400).json({ error: 'No se encontraron productos válidos.' });
+  const total = Math.max(0, subtotal - descuento);
+  const concepto = parts.join(', ') + (descuento > 0 ? ` (Desc. $${descuento})` : '');
+
   await pool.query(
-    `INSERT INTO movimientos_caja (tipo, categoria, concepto, monto, medio_pago, usuario_id)
-     VALUES ('INGRESO', 'TIENDA', $1, $2, $3, $4)`,
-    [`${qty}x ${p.nombre}`, total, medio_pago, req.auth!.userId]
+    `INSERT INTO movimientos_caja (tipo, categoria, concepto, socio_id, monto, medio_pago, usuario_id)
+     VALUES ('INGRESO', 'TIENDA', $1, $2, $3, $4, $5)`,
+    [concepto.slice(0, 235), socio_id, total, medio_pago, req.auth!.userId]
   );
-  res.status(201).json({ ok: true, total });
+  res.status(201).json({ ok: true, subtotal, descuento, total, concepto });
 });
 
-// 6. CAJA & MOVIMIENTOS
+// 6. CAJA & MOVIMIENTOS (con datos de socio para la tabla Finanzas)
 router.get('/caja', async (req, res) => {
-  const rows = (await req.tenantPool!.query('SELECT * FROM movimientos_caja ORDER BY fecha DESC LIMIT 200')).rows;
+  const rows = (await req.tenantPool!.query(
+    `SELECT m.*, s.nombre AS socio_nombre, s.plan_actual_nombre AS socio_plan
+     FROM movimientos_caja m
+     LEFT JOIN socios s ON s.id = m.socio_id
+     ORDER BY m.fecha DESC LIMIT 250`
+  )).rows;
   res.json(rows);
+});
+
+// 6B. RUTINAS / PLANES DE ENTRENAMIENTO
+router.get('/rutinas', async (req, res) => {
+  const pool = req.tenantPool!;
+  await ensureRutinasSeeded(pool);
+  const r = await pool.query('SELECT * FROM rutinas WHERE activo = TRUE ORDER BY id ASC');
+  res.json(r.rows);
+});
+
+router.post('/rutinas', async (req, res) => {
+  const pool = req.tenantPool!;
+  await ensureRutinasSeeded(pool);
+  const b = req.body || {};
+  if (!b.nombre) return res.status(400).json({ error: 'El nombre de la rutina es obligatorio.' });
+  const r = await pool.query(
+    `INSERT INTO rutinas (nombre, objetivo, nivel, duracion_semanas, dias_semana, descripcion, ejercicios_json)
+     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb) RETURNING *`,
+    [
+      String(b.nombre).trim(),
+      b.objetivo || 'Fuerza e Hipertrofia',
+      b.nivel || 'Intermedio',
+      Number(b.duracion_semanas || 8),
+      Number(b.dias_semana || 4),
+      b.descripcion || '',
+      JSON.stringify(Array.isArray(b.ejercicios_json) ? b.ejercicios_json : []),
+    ]
+  );
+  res.status(201).json(r.rows[0]);
+});
+
+router.put('/rutinas/:id', async (req, res) => {
+  const pool = req.tenantPool!;
+  await ensureRutinasSeeded(pool);
+  const b = req.body || {};
+  const r = await pool.query(
+    `UPDATE rutinas SET
+       nombre = COALESCE($1, nombre),
+       objetivo = COALESCE($2, objetivo),
+       nivel = COALESCE($3, nivel),
+       duracion_semanas = COALESCE($4, duracion_semanas),
+       dias_semana = COALESCE($5, dias_semana),
+       descripcion = COALESCE($6, descripcion),
+       ejercicios_json = COALESCE($7::jsonb, ejercicios_json),
+       updated_at = NOW()
+     WHERE id = $8 RETURNING *`,
+    [
+      b.nombre ?? null,
+      b.objetivo ?? null,
+      b.nivel ?? null,
+      b.duracion_semanas !== undefined ? Number(b.duracion_semanas) : null,
+      b.dias_semana !== undefined ? Number(b.dias_semana) : null,
+      b.descripcion ?? null,
+      b.ejercicios_json !== undefined ? JSON.stringify(b.ejercicios_json) : null,
+      req.params.id,
+    ]
+  );
+  if (!r.rowCount) return res.status(404).json({ error: 'Rutina no encontrada' });
+  res.json(r.rows[0]);
+});
+
+router.delete('/rutinas/:id', async (req, res) => {
+  const pool = req.tenantPool!;
+  await ensureRutinasSeeded(pool);
+  await pool.query('UPDATE rutinas SET activo = FALSE WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
 });
 
 router.post('/caja', async (req, res) => {

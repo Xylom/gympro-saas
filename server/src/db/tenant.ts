@@ -126,6 +126,20 @@ export async function provisionTenantDb(dbName: string): Promise<Pool> {
       fecha TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS rutinas (
+      id SERIAL PRIMARY KEY,
+      nombre VARCHAR(160) NOT NULL,
+      objetivo VARCHAR(120) DEFAULT 'Fuerza e Hipertrofia',
+      nivel VARCHAR(60) DEFAULT 'Intermedio',
+      duracion_semanas INT NOT NULL DEFAULT 8,
+      dias_semana INT NOT NULL DEFAULT 4,
+      descripcion TEXT,
+      ejercicios_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+      activo BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     CREATE INDEX IF NOT EXISTS idx_gp_socios_doc ON socios(documento);
     CREATE INDEX IF NOT EXISTS idx_gp_asist_fecha ON asistencias(fecha DESC);
     CREATE INDEX IF NOT EXISTS idx_gp_caja_fecha ON movimientos_caja(fecha DESC);
@@ -156,6 +170,9 @@ export async function provisionTenantDb(dbName: string): Promise<Pool> {
       ['Scoop Proteína Whey', 'Suplementos', 4500, 8000, 30],
       ['Barra de Proteína', 'Snacks', 4000, 7000, 20],
       ['Pre-entreno Shot', 'Suplementos', 3500, 6500, 25],
+      ['Shaker GymPro 700ml', 'Accesorios', 12000, 25000, 15],
+      ['Creatina Monohidrato', 'Suplementos', 45000, 85000, 10],
+      ['Toalla Microfibra', 'Accesorios', 9000, 18000, 18],
     ];
     for (const pr of prods) {
       await pool.query(
@@ -165,5 +182,148 @@ export async function provisionTenantDb(dbName: string): Promise<Pool> {
     }
   }
 
+  await ensureRutinasSeeded(pool);
   return pool;
+}
+
+export async function ensureRutinasSeeded(pool: Pool): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rutinas (
+      id SERIAL PRIMARY KEY,
+      nombre VARCHAR(160) NOT NULL,
+      objetivo VARCHAR(120) DEFAULT 'Fuerza e Hipertrofia',
+      nivel VARCHAR(60) DEFAULT 'Intermedio',
+      duracion_semanas INT NOT NULL DEFAULT 8,
+      dias_semana INT NOT NULL DEFAULT 4,
+      descripcion TEXT,
+      ejercicios_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+      activo BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  const rCount = await pool.query('SELECT COUNT(*) FROM rutinas');
+  if (Number(rCount.rows[0].count) === 0) {
+    const defaults = [
+      {
+        nombre: 'Fuerza Cuerpo Completo',
+        objetivo: 'Ganancia de Fuerza',
+        nivel: 'Avanzado',
+        duracion_semanas: 8,
+        dias_semana: 4,
+        descripcion: 'Entrenamiento de cuerpo completo con foco en ejercicios compuestos y sobrecarga progresiva. Ideal para fuerza y masa muscular.',
+        ejercicios: [
+          {
+            id: 'sq-1', dia: 1, nombre: 'Sentadilla con Barra', tipo: 'Compuesto', grupo: 'Pierna', equipo: 'Barra Olímpica', dificultad: 'Medio',
+            musculos: 'Pierna, Glúteo, Core',
+            tips: ['Mantén la espalda recta y el pecho arriba', 'Rodillas alineadas con la punta de los pies', 'Baja al menos hasta paralelo', 'Activa el abdomen en cada repetición'],
+            series: [
+              { reps: 12, peso: 60, descanso: 90 },
+              { reps: 10, peso: 80, descanso: 90 },
+              { reps: 8, peso: 90, descanso: 120 },
+              { reps: 6, peso: 95, descanso: 120 },
+            ],
+          },
+          {
+            id: 'bp-1', dia: 1, nombre: 'Press de Banca Plano', tipo: 'Compuesto', grupo: 'Pecho', equipo: 'Barra y Banco', dificultad: 'Medio',
+            musculos: 'Pecho, Tríceps, Hombros',
+            tips: ['Retracción escapular firme', 'Pies plantados en el suelo', 'Controla la bajada en 2 segundos'],
+            series: [
+              { reps: 10, peso: 50, descanso: 90 },
+              { reps: 8, peso: 60, descanso: 90 },
+              { reps: 8, peso: 65, descanso: 120 },
+            ],
+          },
+          {
+            id: 'dl-2', dia: 2, nombre: 'Peso Muerto Rumano', tipo: 'Compuesto', grupo: 'Glúteo', equipo: 'Barra Olímpica', dificultad: 'Medio',
+            musculos: 'Glúteo, Isquiotibiales, Espalda',
+            tips: ['Bisagra de cadera controlada', 'Barra pegada a las piernas', 'No redondees la zona lumbar'],
+            series: [
+              { reps: 10, peso: 70, descanso: 90 },
+              { reps: 10, peso: 80, descanso: 90 },
+              { reps: 8, peso: 85, descanso: 120 },
+            ],
+          },
+        ],
+      },
+      {
+        nombre: 'Hipertrofia Tren Superior',
+        objetivo: 'Masa Muscular',
+        nivel: 'Intermedio',
+        duracion_semanas: 6,
+        dias_semana: 3,
+        descripcion: 'Enfoque en pecho, espalda, hombros y brazos con volumen óptimo para hipertrofia.',
+        ejercicios: [
+          {
+            id: 'pu-1', dia: 1, nombre: 'Jalón al Pecho en Polea', tipo: 'Compuesto', grupo: 'Espalda', equipo: 'Polea Alta', dificultad: 'Fácil',
+            musculos: 'Dorsales, Bíceps, Espalda',
+            tips: ['Lleva los codos hacia abajo y atrás', 'Evita balancear el torso', 'Pausa 1 segundo abajo'],
+            series: [
+              { reps: 12, peso: 45, descanso: 60 },
+              { reps: 10, peso: 55, descanso: 90 },
+              { reps: 10, peso: 55, descanso: 90 },
+            ],
+          },
+          {
+            id: 'mp-1', dia: 2, nombre: 'Press Militar con Mancuernas', tipo: 'Compuesto', grupo: 'Hombros', equipo: 'Mancuernas', dificultad: 'Medio',
+            musculos: 'Hombros, Tríceps, Core',
+            tips: ['Aprieta glúteos y abdomen', 'Sube sin arquear la espalda baja'],
+            series: [
+              { reps: 12, peso: 14, descanso: 60 },
+              { reps: 10, peso: 16, descanso: 90 },
+              { reps: 10, peso: 18, descanso: 90 },
+            ],
+          },
+        ],
+      },
+      {
+        nombre: 'Pierna & Glúteo Power',
+        objetivo: 'Tonificación y Fuerza',
+        nivel: 'Intermedio',
+        duracion_semanas: 6,
+        dias_semana: 3,
+        descripcion: 'Rutina especializada para tren inferior con hip thrust, sentadilla búlgara y prensa.',
+        ejercicios: [
+          {
+            id: 'ht-1', dia: 1, nombre: 'Hip Thrust con Barra', tipo: 'Compuesto', grupo: 'Glúteo', equipo: 'Barra y Banco', dificultad: 'Medio',
+            musculos: 'Glúteo, Isquiotibiales',
+            tips: ['Mentón al pecho durante todo el recorrido', 'Sostén 1 segundo arriba apretando glúteos'],
+            series: [
+              { reps: 12, peso: 80, descanso: 90 },
+              { reps: 10, peso: 100, descanso: 90 },
+              { reps: 8, peso: 110, descanso: 120 },
+            ],
+          },
+        ],
+      },
+      {
+        nombre: 'Push Pull Legs (PPL)',
+        objetivo: 'Hipertrofia Avanzada',
+        nivel: 'Avanzado',
+        duracion_semanas: 12,
+        dias_semana: 6,
+        descripcion: 'División clásica de empuje, tracción y pierna para atletas con alta frecuencia semanal.',
+        ejercicios: [
+          {
+            id: 'in-1', dia: 1, nombre: 'Press Inclinado Mancuernas', tipo: 'Compuesto', grupo: 'Pecho', equipo: 'Mancuernas', dificultad: 'Medio',
+            musculos: 'Pecho superior, Hombros, Tríceps',
+            tips: ['Banco a 30 grados', 'Baja controladamente abriendo el pecho'],
+            series: [
+              { reps: 12, peso: 22, descanso: 75 },
+              { reps: 10, peso: 26, descanso: 90 },
+              { reps: 8, peso: 28, descanso: 90 },
+            ],
+          },
+        ],
+      },
+    ];
+    for (const r of defaults) {
+      await pool.query(
+        `INSERT INTO rutinas (nombre, objetivo, nivel, duracion_semanas, dias_semana, descripcion, ejercicios_json)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+        [r.nombre, r.objetivo, r.nivel, r.duracion_semanas, r.dias_semana, r.descripcion, JSON.stringify(r.ejercicios)]
+      );
+    }
+  }
 }
