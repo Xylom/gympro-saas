@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_USER:-gympro}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-GymPro2026*PG}
+      POSTGRES_DB: ${PG_MASTER_DB:-gympro_master}
+    volumes:
+      - gympro_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-gympro} -d ${PG_MASTER_DB:-gympro_master}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3400:3400"
+    environment:
+      PORT: 3400
+      PG_HOST: postgres
+      PG_PORT: 5432
+      PG_USER: ${PG_USER:-gympro}
+      PG_PASSWORD: ${PG_PASSWORD:-GymPro2026*PG}
+      PG_MASTER_DB: ${PG_MASTER_DB:-gympro_master}
+      JWT_SECRET: ${JWT_SECRET:-gympro_cloud_jwt_2026_secret_key}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-kamilowebmaster@gmail.com}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-hinata2030}
+
+volumes:
+  gympro_pg_data:
